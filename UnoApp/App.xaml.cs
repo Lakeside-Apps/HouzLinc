@@ -210,6 +210,10 @@ public partial class App : Application
             builder.AddFilter("HouzLinc", LogLevel.Information);
 #endif
 
+            // The Insteon Console gets all our log levels and filters them itself,
+            // per the level set with its "output" command (Information by default)
+            builder.AddFilter<ConsoleLoggerProvider>("HouzLinc", LogLevel.Trace);
+
             // Generic Xaml events
             // builder.AddFilter("Microsoft.UI.Xaml", LogLevel.Debug );
             // builder.AddFilter("Microsoft.UI.Xaml.VisualStateGroup", LogLevel.Debug );

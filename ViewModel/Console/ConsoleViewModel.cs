@@ -99,11 +99,16 @@ public partial class ConsoleViewModel : PageViewModel
         {
             Logger.Log.CommandOutput($"Output level: {OutputLevel.ToString()}");
             Logger.Log.CommandError("To set output level:");
-            Logger.Log.CommandError("Ouput debug|verbose|info|warning|error|critical");
+            Logger.Log.CommandError("Output trace|debug|verbose|info|warning|error|critical");
         }
         else
         {
-            if (tokens[1].Equals("critical", StringComparison.OrdinalIgnoreCase))
+            if (tokens[1].Equals("trace", StringComparison.OrdinalIgnoreCase))
+            {
+                // Includes hub protocol details (hub buffer reads, raw messages)
+                OutputLevel = LogLevel.Trace;
+            }
+            else if (tokens[1].Equals("critical", StringComparison.OrdinalIgnoreCase))
             {
                 OutputLevel = LogLevel.Critical;
             }
@@ -133,7 +138,7 @@ public partial class ConsoleViewModel : PageViewModel
             }
             else
             {
-                Logger.Log.CommandError("Ouput debug|verbose|info|warning|error|critical");
+                Logger.Log.CommandError("Output trace|debug|verbose|info|warning|error|critical");
                 return;
             }
             Logger.Log.CommandOutput($"Output level set to {OutputLevel}");
@@ -199,6 +204,7 @@ public partial class ConsoleViewModel : PageViewModel
                 break;
 
             case (LogEventId.Debug):
+            case (LogEventId.Trace):
                 // Properly indent a multiline message
                 message = message.Replace("\n", "\n      ");
                 message = message.TrimEnd(['\r', '\n', ' ']);

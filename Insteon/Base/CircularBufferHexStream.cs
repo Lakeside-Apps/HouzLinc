@@ -99,8 +99,8 @@ internal abstract class CircularBufferHexStream : IHexStream
         // Compute the current position after the read
         _newCharPos = _currentCharPos + charCount;
 
-        // If we have fresh new content, write the current status of the buffer to debug console
-        if (Logger.Log.IsEnabled(LogEventId.Debug) &&
+        // If we have fresh new content, write the current status of the buffer to the trace log
+        if (Logger.Log.IsEnabled(LogEventId.Trace) &&
             (!acquireData || !_contentBuffer.Equals(_previousBuffer, StringComparison.Ordinal)))
         {
             Logger.Log.Trace("Reading " + byteCount + (byteCount > 1 ? " bytes" : " byte") + " from 'C' to 'N'");
