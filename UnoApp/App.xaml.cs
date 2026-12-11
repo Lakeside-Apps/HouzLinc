@@ -164,6 +164,22 @@ public partial class App : Application
         throw new InvalidOperationException($"Failed to load {e.SourcePageType.FullName}: {e.Exception}");
     }
 
+    // Minimum level of our own log ("HouzLinc" category) in the developer output (e.g., Visual Studio Output window)
+#if DEBUG
+    private const LogLevel DeveloperOutputMinLevel = LogLevel.Debug;
+#else
+    private const LogLevel DeveloperOutputMinLevel = LogLevel.Information;
+#endif
+
+    // Filter of our own log in the developer output: DeveloperOutputMinLevel and up, or lower if the Insteon Console
+    // "output" command asks for it (e.g., "output trace" to see hub protocol details in the developer output too).
+    // Lowering the console level below DeveloperOutputMinLevel does not make the developer output quieter.
+    private static bool IsEnabledInDeveloperOutput(LogLevel level)
+    {
+        var minLevel = ConsoleLogger.OutputLevel < DeveloperOutputMinLevel ? ConsoleLogger.OutputLevel : DeveloperOutputMinLevel;
+        return level >= minLevel;
+    }
+
     /// <summary>
     /// Configures global Uno Platform logging
     /// </summary>
@@ -178,18 +194,23 @@ public partial class App : Application
 
         var factory = LoggerFactory.Create(builder =>
         {
+            // Developer output for our own log follows IsEnabledInDeveloperOutput (see below)
 #if __WASM__
             builder.AddProvider(new global::Uno.Extensions.Logging.WebAssembly.WebAssemblyConsoleLoggerProvider());
+            builder.AddFilter<global::Uno.Extensions.Logging.WebAssembly.WebAssemblyConsoleLoggerProvider>("HouzLinc", IsEnabledInDeveloperOutput);
 #elif __IOS__ || __MACCATALYST__
             builder.AddProvider(new global::Uno.Extensions.Logging.OSLogLoggerProvider());
+            builder.AddFilter<global::Uno.Extensions.Logging.OSLogLoggerProvider>("HouzLinc", IsEnabledInDeveloperOutput);
 #elif WINDOWS
             // For the Visual Studio Debug Output we use the Microsoft provider
             // but keeping a custom implementation in DebugLofferProvider for reference.
             //builder.AddProvider(new DebugLoggerProvider());
             builder.AddDebug();
+            builder.AddFilter<global::Microsoft.Extensions.Logging.Debug.DebugLoggerProvider>("HouzLinc", IsEnabledInDeveloperOutput);
 #else
             //builder.AddProvider(new DebugLoggerProvider());
             builder.AddConsole();
+            builder.AddFilter<global::Microsoft.Extensions.Logging.Console.ConsoleLoggerProvider>("HouzLinc", IsEnabledInDeveloperOutput);
 #endif
             builder.AddProvider(new StatusTextLoggerProvider());
             builder.AddProvider(new ConsoleLoggerProvider());
@@ -202,13 +223,8 @@ public partial class App : Application
             builder.AddFilter("Windows", LogLevel.Warning);
             builder.AddFilter("Microsoft", LogLevel.Warning);
 
-#if DEBUG
-            // Use LogLevel.Trace to also see hub protocol details (hub buffer reads, raw messages)
-            builder.AddFilter("HouzLinc", LogLevel.Debug);
-#else
-            // To see our own log in status bar and Insteon Console
-            builder.AddFilter("HouzLinc", LogLevel.Information);
-#endif
+            // Our own log, for the status bar (the developer output and Insteon Console have their own filters)
+            builder.AddFilter("HouzLinc", DeveloperOutputMinLevel);
 
             // The Insteon Console gets all our log levels and filters them itself,
             // per the level set with its "output" command (Information by default)
