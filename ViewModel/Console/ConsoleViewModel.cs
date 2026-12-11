@@ -215,12 +215,22 @@ public partial class ConsoleViewModel : PageViewModel
                 LogItems.Add(message);
                 break;
         }
+
+        // Keep the log to a bounded size by dropping the oldest items, e.g., when tracing hub protocol details for a while
+        while (LogItems.Count > MaxLogItems)
+        {
+            LogItems.RemoveAt(0);
+        }
     }
 
     /// <summary>
     /// Observable collection of log items. Read only, oneway bindable to the UI
     /// </summary>
     public ObservableCollection<string> LogItems = new ObservableCollection<string>();
+
+    // Max number of items kept in the log. At "output trace" level, a hub command produces about 10 to 15 items.
+    // Kept moderate as the console page shows the log in a non-virtualized ItemsControl (one TextBlock per item).
+    private const int MaxLogItems = 2000;
 
     /// <summary>
     ///  Current command line. Read Only, oneway bindable to the UI
