@@ -34,7 +34,7 @@ public sealed class ConsoleLogger : ILogger
 
     public bool IsEnabled(LogLevel logLevel)
     {
-        return logLevel >= this.logLevel;
+        return logLevel >= OutputLevel;
     }
 
     public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter)
@@ -51,10 +51,14 @@ public sealed class ConsoleLogger : ILogger
 
     public void SetLogLevel(LogLevel logLevel)
     {
-        this.logLevel = logLevel;
+        OutputLevel = logLevel;
     }
 
-    LogLevel logLevel = LogLevel.Information;
+    /// <summary>
+    /// Output level set with the console "output" command.
+    /// Shared by the console loggers of all log categories (one is created per category).
+    /// </summary>
+    public static LogLevel OutputLevel { get; private set; } = LogLevel.Information;
 }
 
 public sealed class ConsoleLoggerProvider : ILoggerProvider

@@ -99,11 +99,16 @@ public partial class ConsoleViewModel : PageViewModel
         {
             Logger.Log.CommandOutput($"Output level: {OutputLevel.ToString()}");
             Logger.Log.CommandError("To set output level:");
-            Logger.Log.CommandError("Ouput debug|verbose|info|warning|error|critical");
+            Logger.Log.CommandError("Output trace|debug|verbose|info|warning|error|critical");
         }
         else
         {
-            if (tokens[1].Equals("critical", StringComparison.OrdinalIgnoreCase))
+            if (tokens[1].Equals("trace", StringComparison.OrdinalIgnoreCase))
+            {
+                // Includes hub protocol details (hub buffer reads, raw messages)
+                OutputLevel = LogLevel.Trace;
+            }
+            else if (tokens[1].Equals("critical", StringComparison.OrdinalIgnoreCase))
             {
                 OutputLevel = LogLevel.Critical;
             }
@@ -133,7 +138,7 @@ public partial class ConsoleViewModel : PageViewModel
             }
             else
             {
-                Logger.Log.CommandError("Ouput debug|verbose|info|warning|error|critical");
+                Logger.Log.CommandError("Output trace|debug|verbose|info|warning|error|critical");
                 return;
             }
             Logger.Log.CommandOutput($"Output level set to {OutputLevel}");
@@ -199,6 +204,7 @@ public partial class ConsoleViewModel : PageViewModel
                 break;
 
             case (LogEventId.Debug):
+            case (LogEventId.Trace):
                 // Properly indent a multiline message
                 message = message.Replace("\n", "\n      ");
                 message = message.TrimEnd(['\r', '\n', ' ']);
@@ -209,12 +215,22 @@ public partial class ConsoleViewModel : PageViewModel
                 LogItems.Add(message);
                 break;
         }
+
+        // Keep the log to a bounded size by dropping the oldest items, e.g., when tracing hub protocol details for a while
+        while (LogItems.Count > MaxLogItems)
+        {
+            LogItems.RemoveAt(0);
+        }
     }
 
     /// <summary>
     /// Observable collection of log items. Read only, oneway bindable to the UI
     /// </summary>
     public ObservableCollection<string> LogItems = new ObservableCollection<string>();
+
+    // Max number of items kept in the log. At "output trace" level, a hub command produces about 10 to 15 items.
+    // Kept moderate as the console page shows the log in a non-virtualized ItemsControl (one TextBlock per item).
+    private const int MaxLogItems = 2000;
 
     /// <summary>
     ///  Current command line. Read Only, oneway bindable to the UI
