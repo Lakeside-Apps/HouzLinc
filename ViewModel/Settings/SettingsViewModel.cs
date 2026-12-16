@@ -276,7 +276,7 @@ public class SettingsViewModel : PageViewModel
             }
             else
             {
-                // Retry with backoff, e.g., while OneDrive is unreachable
+                // Retry with backoff, e.g., while the storage service is unreachable
                 autoSaveDelay = autoSaveDelay * 2 < MaxAutoSaveRetryDelay ? autoSaveDelay * 2 : MaxAutoSaveRetryDelay;
                 Logger.Log.Debug($"Saving house configuration failed, retrying in {autoSaveDelay}");
                 saveHouseAction!.Reschedule(autoSaveDelay);
