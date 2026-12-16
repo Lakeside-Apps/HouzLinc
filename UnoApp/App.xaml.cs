@@ -202,13 +202,10 @@ public partial class App : Application
             builder.AddProvider(new global::Uno.Extensions.Logging.OSLogLoggerProvider());
             builder.AddFilter<global::Uno.Extensions.Logging.OSLogLoggerProvider>("HouzLinc", IsEnabledInDeveloperOutput);
 #elif WINDOWS
-            // For the Visual Studio Debug Output we use the Microsoft provider
-            // but keeping a custom implementation in DebugLofferProvider for reference.
-            //builder.AddProvider(new DebugLoggerProvider());
-            builder.AddDebug();
-            builder.AddFilter<global::Microsoft.Extensions.Logging.Debug.DebugLoggerProvider>("HouzLinc", IsEnabledInDeveloperOutput);
+            // Visual Studio Output window, in a compact format with multi-line messages aligned
+            builder.AddProvider(new global::Common.DebugLoggerProvider());
+            builder.AddFilter<global::Common.DebugLoggerProvider>("HouzLinc", IsEnabledInDeveloperOutput);
 #else
-            //builder.AddProvider(new DebugLoggerProvider());
             builder.AddConsole();
             builder.AddFilter<global::Microsoft.Extensions.Logging.Console.ConsoleLoggerProvider>("HouzLinc", IsEnabledInDeveloperOutput);
 #endif
