@@ -75,8 +75,8 @@ public sealed class GetPropertiesForGroupCommand : DeviceCommand
         static string Bits(byte mask) => Convert.ToString(mask, 2).PadLeft(8, '0');
         LogOutput(
                     $"On-Level: {OnLevel / 255.0:P0} ({OnLevel}), Ramp Rate: {RampRate}, Global LED Brightness: {LEDBrightness} (Group ignored)\r\n" +
-                    $"Bit Masks - Follow: {Bits(FollowMask)}, Follow On/Off: {Bits(FollowOffMask)}, Non-Toggle: {Bits(NonToggleMask)}\r\n" +
-                    $"            On/Off: {Bits(OnOffMask)}, LED: {Bits(LEDOnMask)}, Trigger: {Bits(TriggerAllLinkMask)}\r\n" +
+                    $"Buttons - LED: {Bits(LEDOnMask)}, On/Off: {Bits(OnOffMask)}, Non-Toggle: {Bits(NonToggleMask)}\r\n" +
+                    $"          Follow: {Bits(FollowMask)}, Follow On/Off: {Bits(FollowOffMask)}, Trigger: {Bits(TriggerAllLinkMask)}\r\n" +
                     $"X10 - House Code: {X10HouseCode:X2}, Unit: {X10Unit:X2}, All Bit Mask: {Bits(X10AllMask)}");
     }
 
