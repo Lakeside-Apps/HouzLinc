@@ -53,25 +53,16 @@ public sealed partial class SceneView : ContentControl
                 {
                     newMember = svm.SceneMembers[newMemberIdx];
 
-                    // Delay the scrolling a bit to let the UI catch up
-                    UIScheduler.Instance.AddJob("Showing newly added scene", () =>
+                    XAMLHelpers.SelectAndShowNewItem(fe, () =>
                     {
-                        // To bring the new member into view, this is the scroller we will scroll 
+                        // To bring the new member into view, this is the scroller we will scroll
                         var scrollViewer = XAMLHelpers.FindVisualAncestorByName(fe, "SceneScrollViewer") as ScrollViewer;
-                        if (scrollViewer != null)
-                        {
-                            // And this is the grid containing the member item.
-                            // The grid itself does not scroll, it rellies on SceneScrollViewer to scroll.
-                            var gridView = XAMLHelpers.FindElementByName(scrollViewer, "MemberGridView") as GridView;
-                            if (gridView != null)
-                            {
-                                gridView.SelectedItem = newMember;
-                                XAMLHelpers.ScrollItemIntoView(scrollViewer, gridView, newMember, XAMLHelpers.ScrollIntoViewAlignment.Center);
-                            }
-                        }
-                        return true;
-                    }, delay: TimeSpan.FromMilliseconds(100));
 
+                        // And this is the grid containing the member item.
+                        // The grid itself does not scroll, it relies on SceneScrollViewer to scroll.
+                        var gridView = scrollViewer != null ? XAMLHelpers.FindElementByName(scrollViewer, "MemberGridView") as GridView : null;
+                        return (scrollViewer, gridView);
+                    }, newMember);
                 }
             }
         }

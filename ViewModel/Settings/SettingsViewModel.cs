@@ -247,24 +247,52 @@ public class SettingsViewModel : PageViewModel
     }
 
     /// <summary>
-    /// Schedule saving the house configuration to file
-    /// with a delay to reduce the number of saves
+    /// Schedule saving the house configuration, with a delay to reduce the number of saves
+    /// (later changes don't postpone a scheduled save)
     /// </summary>
     public void ScheduleSaveHouse()
     {
-        if (saveHouseJob == null)
+        saveHouseAction ??= new DelayedAction(AutoSaveHouseAsync);
+        saveHouseAction.Schedule(autoSaveDelay);
+    }
+
+    // Automatic save, see ScheduleSaveHouse
+    private async Task AutoSaveHouseAsync()
+    {
+        // If a save is still running (e.g., slow network), try again later
+        if (isSavingHouse)
         {
-            saveHouseJob = UIScheduler.Instance.AddAsyncJob("Saving house configuration",
-                handlerAsync: async () => 
-                { 
-                    saveHouseJob = null; 
-                    return await SaveHouse(); 
-                },
-                delay: TimeSpan.FromSeconds(5)
-            );
+            ScheduleSaveHouse();
+            return;
+        }
+
+        isSavingHouse = true;
+        try
+        {
+            Logger.Log.Debug("Saving house configuration");
+            if (await SaveHouse())
+            {
+                autoSaveDelay = AutoSaveDelay;
+            }
+            else
+            {
+                // Retry with backoff, e.g., while the storage service is unreachable
+                autoSaveDelay = autoSaveDelay * 2 < MaxAutoSaveRetryDelay ? autoSaveDelay * 2 : MaxAutoSaveRetryDelay;
+                Logger.Log.Debug($"Saving house configuration failed, retrying in {autoSaveDelay}");
+                saveHouseAction!.Reschedule(autoSaveDelay);
+            }
+        }
+        finally
+        {
+            isSavingHouse = false;
         }
     }
-    private object? saveHouseJob;
+
+    private static readonly TimeSpan AutoSaveDelay = TimeSpan.FromSeconds(5);
+    private static readonly TimeSpan MaxAutoSaveRetryDelay = TimeSpan.FromMinutes(5);
+    private TimeSpan autoSaveDelay = AutoSaveDelay;
+    private DelayedAction? saveHouseAction;
+    private bool isSavingHouse;
 
     /// <summary>
     /// Save house config to file
@@ -276,25 +304,36 @@ public class SettingsViewModel : PageViewModel
     {
         bool success = false;
 
-        if (houseStorageProvider is FileStorageProvider && HouseStoragePath != null)
+        // Mark the house as saved before saving, so that changes made while saving mark it as needing save again
+        // (which also schedules another save if saving automatically). Restored below if the save fails.
+        Holder.DoesHouseNeedSave = false;
+
+        try
         {
-            // If saving to a local file, create a backup in the ApplicationData LocalFolder
-            StorageFile? file = await StorageFile.GetFileFromPathAsync(HouseStoragePath);
-            if (file != null)
+            if (houseStorageProvider is FileStorageProvider && HouseStoragePath != null)
             {
-                StorageFile backupFile = await ApplicationData.Current.LocalFolder.CreateFileAsync(file.Name, CreationCollisionOption.OpenIfExists);
-                await file.CopyAndReplaceAsync(backupFile);
-                success = await houseStorageProvider.SaveToStorage(file, Holder.House);
+                // If saving to a local file, create a backup in the ApplicationData LocalFolder
+                StorageFile? file = await StorageFile.GetFileFromPathAsync(HouseStoragePath);
+                if (file != null)
+                {
+                    StorageFile backupFile = await ApplicationData.Current.LocalFolder.CreateFileAsync(file.Name, CreationCollisionOption.OpenIfExists);
+                    await file.CopyAndReplaceAsync(backupFile);
+                    success = await houseStorageProvider.SaveToStorage(file, Holder.House);
+                }
+            }
+            else if (houseStorageProvider != null)
+            {
+                success = await houseStorageProvider.SaveToStorage(houseStorage, Holder.House);
             }
         }
-        else if (houseStorageProvider != null)
+        catch (Exception e)
         {
-            success = await houseStorageProvider.SaveToStorage(houseStorage, Holder.House);
+            Logger.Log.Error($"Saving house configuration failed: {e.Message}");
         }
 
-        if (success)
+        if (!success)
         {
-            Holder.DoesHouseNeedSave = false;
+            Holder.DoesHouseNeedSave = true;
         }
 
         return success;
@@ -397,6 +436,11 @@ public class SettingsViewModel : PageViewModel
 
     // Storage provider to save the house config on (e.g., file, OneDrive)
     private StorageProvider? houseStorageProvider;
+
+#if DEBUG
+    // For testing (Debug builds only): storage provider of the current house, see StorageProvider.TrySimulateUnreachable
+    internal StorageProvider? HouseStorageProvider => houseStorageProvider;
+#endif
 
     // Storage on that provider (e.g., a specific file)
     // Exact type depends on the StorageProvider

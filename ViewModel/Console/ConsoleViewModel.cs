@@ -80,6 +80,12 @@ public partial class ConsoleViewModel : PageViewModel
         {
             ProcessClearCommand(tokens);
         }
+#if DEBUG
+        else if (tokens[0].Equals("Simulate", StringComparison.OrdinalIgnoreCase))
+        {
+            ProcessSimulateCommand(tokens);
+        }
+#endif
         // otherwise delegate to the command processor
         else if (CommandProcessor != null)
         {
@@ -181,6 +187,42 @@ public partial class ConsoleViewModel : PageViewModel
             Logger.Log.CommandError("Clear");
         }
     }
+
+#if DEBUG
+    /// <summary>
+    ///  Debug builds only: simulate failure conditions for testing
+    ///  "simulate storage offline|online": make loads and saves of the house configuration fail, or work again
+    /// </summary>
+    public void ProcessSimulateCommand(string[] tokens)
+    {
+        Logger.Log.CommandEcho("Simulate");
+        var provider = SettingsViewModel.Instance.HouseStorageProvider;
+        if (tokens.Length == 3 && tokens[1].Equals("storage", StringComparison.OrdinalIgnoreCase) &&
+            (tokens[2].Equals("offline", StringComparison.OrdinalIgnoreCase) || tokens[2].Equals("online", StringComparison.OrdinalIgnoreCase)))
+        {
+            if (provider == null)
+            {
+                Logger.Log.CommandError("No house configuration storage");
+                return;
+            }
+
+            if (!provider.TrySimulateUnreachable(tokens[2].Equals("offline", StringComparison.OrdinalIgnoreCase)))
+            {
+                Logger.Log.CommandError($"{provider.ProviderName} storage does not support simulating an unreachable storage");
+                return;
+            }
+        }
+        else
+        {
+            Logger.Log.CommandError("Simulate storage offline|online");
+        }
+
+        if (provider != null)
+        {
+            Logger.Log.CommandOutput($"{provider.ProviderName} storage: {(provider.IsSimulatingUnreachable ? "simulating unreachable" : "normal")}");
+        }
+    }
+#endif
 
     /// <summary>
     ///  Private, only called by ConsoleEventListener. Write an event to the log

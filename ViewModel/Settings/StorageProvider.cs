@@ -69,4 +69,19 @@ public abstract class StorageProvider
     /// <param name="house">the house configuration (model)</param>
     /// <returns></returns>
     internal abstract Task<bool> SaveToStorage(object? storage, House house);
+
+#if DEBUG
+    /// <summary>
+    /// For testing (Debug builds only): simulate that the storage cannot be reached, so that loads and saves fail,
+    /// or stop simulating it. Set with the Insteon Console command "simulate storage offline|online".
+    /// </summary>
+    /// <param name="unreachable">Whether to simulate the storage unreachable</param>
+    /// <returns>false if this provider does not support simulating an unreachable storage</returns>
+    internal virtual bool TrySimulateUnreachable(bool unreachable) => false;
+
+    /// <summary>
+    /// For testing (Debug builds only): whether this provider is simulating an unreachable storage
+    /// </summary>
+    internal virtual bool IsSimulatingUnreachable => false;
+#endif
 }
