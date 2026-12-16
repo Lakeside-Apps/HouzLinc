@@ -71,19 +71,13 @@ public sealed class GetPropertiesForGroupCommand : DeviceCommand
     {
         base.Done();
         LogOutput(ExtendedResponseMessage.FromDeviceId.ToString() + ", Button: " + ResponseGroup.ToString());
+        // Bit masks have one bit per button, padded to 8 digits so that bits line up across masks
+        static string Bits(byte mask) => Convert.ToString(mask, 2).PadLeft(8, '0');
         LogOutput(
-                    "Follow Bit Mask: " + Convert.ToString(FollowMask, 2) + "\r\n" +
-                    "Follow On/Off Bit Mask: " + Convert.ToString(FollowOffMask, 2) + "\r\n" +
-                    "X10 House Code: " + X10HouseCode.ToString("X2") + "\r\n" +
-                    "X10 Unit: " + X10Unit.ToString("X2") + "\r\n" +
-                    "Ramp Rate: " + RampRate.ToString() + "\r\n" +
-                    "On-Level: " + $"{OnLevel / 255.0:P0} ({OnLevel.ToString()})" + "\r\n" +
-                    "Global LED Brightness: " + LEDBrightness.ToString() + " (Group ignored)\r\n" +
-                    "Non-Toggle Mask: " + Convert.ToString(NonToggleMask, 2) + "\r\n" +
-                    "LED bit Mask: " + Convert.ToString(LEDOnMask, 2) + "\r\n" +
-                    "X10 All Bit Mask: " + Convert.ToString(X10AllMask, 2) + "\r\n" +
-                    "On/Off Bit Mask: " + Convert.ToString(OnOffMask, 2) + "\r\n" +
-                    "Trigger Bit Mask: " + Convert.ToString(TriggerAllLinkMask, 2));
+                    $"On-Level: {OnLevel / 255.0:P0} ({OnLevel}), Ramp Rate: {RampRate}, Global LED Brightness: {LEDBrightness} (Group ignored)\r\n" +
+                    $"Buttons - LED: {Bits(LEDOnMask)}, On/Off: {Bits(OnOffMask)}, Non-Toggle: {Bits(NonToggleMask)}\r\n" +
+                    $"          Follow: {Bits(FollowMask)}, Follow On/Off: {Bits(FollowOffMask)}, Trigger: {Bits(TriggerAllLinkMask)}\r\n" +
+                    $"X10 - House Code: {X10HouseCode:X2}, Unit: {X10Unit:X2}, All Bit Mask: {Bits(X10AllMask)}");
     }
 
     internal byte Group
