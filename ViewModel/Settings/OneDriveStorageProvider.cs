@@ -44,6 +44,17 @@ internal class OneDriveStorageProvider : StorageProvider
         return $"OneDrive/{HouseFilePathOnOneDrive}";
     }
 
+#if DEBUG
+    // For testing, see base class
+    internal override bool TrySimulateUnreachable(bool unreachable)
+    {
+        OneDrive.SimulateUnreachable = unreachable;
+        return true;
+    }
+
+    internal override bool IsSimulatingUnreachable => OneDrive.SimulateUnreachable;
+#endif
+
     internal override async Task<House?> LoadFromStorage(object? storage, bool isNew)
     {
         if (!await TryConnectToOneDriveAsync())

@@ -437,6 +437,11 @@ public class SettingsViewModel : PageViewModel
     // Storage provider to save the house config on (e.g., file, OneDrive)
     private StorageProvider? houseStorageProvider;
 
+#if DEBUG
+    // For testing (Debug builds only): storage provider of the current house, see StorageProvider.TrySimulateUnreachable
+    internal StorageProvider? HouseStorageProvider => houseStorageProvider;
+#endif
+
     // Storage on that provider (e.g., a specific file)
     // Exact type depends on the StorageProvider
     // Some storage providers may not need this as they only store the config in one place for now (e.g., OneDrive)

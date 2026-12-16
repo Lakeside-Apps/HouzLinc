@@ -144,9 +144,9 @@ public sealed class OneDrive
 #if DEBUG
     /// <summary>
     /// For testing (Debug builds only): when true, all OneDrive operations fail as if OneDrive could not be reached.
-    /// Set with the Insteon Console command "simulate onedrive offline|online".
+    /// See OneDriveStorageProvider.TrySimulateUnreachable.
     /// </summary>
-    public static bool SimulateUnreachable { get; set; }
+    internal static bool SimulateUnreachable { get; set; }
 #endif
 
     public bool IsTokenExpired()

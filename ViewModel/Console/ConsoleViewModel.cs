@@ -191,21 +191,36 @@ public partial class ConsoleViewModel : PageViewModel
 #if DEBUG
     /// <summary>
     ///  Debug builds only: simulate failure conditions for testing
-    ///  "simulate onedrive offline|online": make all OneDrive operations fail, or work again
+    ///  "simulate storage offline|online": make loads and saves of the house configuration fail, or work again
     /// </summary>
     public void ProcessSimulateCommand(string[] tokens)
     {
         Logger.Log.CommandEcho("Simulate");
-        if (tokens.Length == 3 && tokens[1].Equals("onedrive", StringComparison.OrdinalIgnoreCase) &&
+        var provider = SettingsViewModel.Instance.HouseStorageProvider;
+        if (tokens.Length == 3 && tokens[1].Equals("storage", StringComparison.OrdinalIgnoreCase) &&
             (tokens[2].Equals("offline", StringComparison.OrdinalIgnoreCase) || tokens[2].Equals("online", StringComparison.OrdinalIgnoreCase)))
         {
-            OneDrive.SimulateUnreachable = tokens[2].Equals("offline", StringComparison.OrdinalIgnoreCase);
+            if (provider == null)
+            {
+                Logger.Log.CommandError("No house configuration storage");
+                return;
+            }
+
+            if (!provider.TrySimulateUnreachable(tokens[2].Equals("offline", StringComparison.OrdinalIgnoreCase)))
+            {
+                Logger.Log.CommandError($"{provider.ProviderName} storage does not support simulating an unreachable storage");
+                return;
+            }
         }
         else
         {
-            Logger.Log.CommandError("Simulate onedrive offline|online");
+            Logger.Log.CommandError("Simulate storage offline|online");
         }
-        Logger.Log.CommandOutput($"OneDrive: {(OneDrive.SimulateUnreachable ? "simulating unreachable" : "normal")}");
+
+        if (provider != null)
+        {
+            Logger.Log.CommandOutput($"{provider.ProviderName} storage: {(provider.IsSimulatingUnreachable ? "simulating unreachable" : "normal")}");
+        }
     }
 #endif
 
