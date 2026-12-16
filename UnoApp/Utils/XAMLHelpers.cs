@@ -163,6 +163,30 @@ public static class XAMLHelpers
     }
 
     /// <summary>
+    /// Select an item that was just added to a GridView and scroll it into view.
+    /// This runs after the work already queued on the UI thread (e.g., closing a dialog, showing the new item
+    /// in the GridView), and lays out the GridView before scrolling, so that the new item has a container.
+    /// </summary>
+    /// <param name="source">Element used to queue the work on its UI thread</param>
+    /// <param name="findViews">Returns the ScrollViewer to scroll and the GridView containing the item</param>
+    /// <param name="item">Item to select and show</param>
+    /// <param name="alignment">Where to show the item in the ScrollViewer viewport</param>
+    public static void SelectAndShowNewItem(FrameworkElement source, Func<(ScrollViewer? scrollViewer, GridView? gridView)> findViews,
+        object item, ScrollIntoViewAlignment alignment = ScrollIntoViewAlignment.Center)
+    {
+        source.DispatcherQueue.TryEnqueue(DispatcherQueuePriority.Low, () =>
+        {
+            var (scrollViewer, gridView) = findViews();
+            if (scrollViewer != null && gridView != null)
+            {
+                gridView.SelectedItem = item;
+                gridView.UpdateLayout();
+                ScrollItemIntoView(scrollViewer, gridView, item, alignment);
+            }
+        });
+    }
+
+    /// <summary>
     /// Scroll a specific FrameworkElement within a ScrollViewer into view
     /// with the option to align at the top, center, or bottom of the viewport
     /// </summary>

@@ -178,23 +178,13 @@ public sealed partial class LinkHostViews : ContentControl
         {
             newLink = lhvm.ResponderLinks[newLinkIdx];
 
-            // Delay the scrolling a bit to let the UI catch up
-            UIScheduler.Instance.AddJob("Showing newly added link", () =>
+            XAMLHelpers.SelectAndShowNewItem(fe, () =>
             {
                 // Find the scroll viewer and grid view
                 var scrollViewer = XAMLHelpers.FindVisualAncestor<ScrollViewer>(fe);
-                if (scrollViewer != null)
-                {
-                    var gridView = XAMLHelpers.FindElementByName(scrollViewer, gridViewName) as GridView;
-                    if (gridView != null)
-                    {
-                        gridView.SelectedItem = newLink;
-                        XAMLHelpers.ScrollItemIntoView(scrollViewer, gridView, newLink, 
-                            XAMLHelpers.ScrollIntoViewAlignment.Center);
-                    }
-                }
-                return true;
-            }, delay: TimeSpan.FromMilliseconds(100));
+                var gridView = scrollViewer != null ? XAMLHelpers.FindElementByName(scrollViewer, gridViewName) as GridView : null;
+                return (scrollViewer, gridView);
+            }, newLink);
 
         }
     }

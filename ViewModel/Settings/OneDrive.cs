@@ -141,6 +141,14 @@ public sealed class OneDrive
 #endif
     }
 
+#if DEBUG
+    /// <summary>
+    /// For testing (Debug builds only): when true, all OneDrive operations fail as if OneDrive could not be reached.
+    /// Set with the Insteon Console command "simulate onedrive offline|online".
+    /// </summary>
+    public static bool SimulateUnreachable { get; set; }
+#endif
+
     public bool IsTokenExpired()
     {
         if (session == null)
@@ -159,6 +167,15 @@ public sealed class OneDrive
     [MemberNotNullWhen(true, nameof(session))]
     public async Task<bool> ConnectAsync()
     {
+#if DEBUG
+        // For testing: all OneDrive operations connect first, so they all fail while simulating OneDrive unreachable
+        if (SimulateUnreachable)
+        {
+            Common.Logger.Log.Debug("OneDrive: simulating OneDrive unreachable");
+            return false;
+        }
+#endif
+
         // If we already have authenticated, nothing to do here
         if (session != null && !IsTokenExpired())
             return true;
@@ -301,27 +318,41 @@ public sealed class OneDrive
         if (!await ConnectAsync() || session == null)
             return false;
 
+        var url = $"https://graph.microsoft.com/v1.0/me/drive/{rootFolder}:/{path}:/content";
         using (var httpClient = new System.Net.Http.HttpClient())
         {
-            httpClient.DefaultRequestHeaders.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", session.AccessToken);
-
             try
             {
-                stream.Position = 0;
-                var content = new StreamContent(stream);
-                var response = await httpClient.PutAsync($"https://graph.microsoft.com/v1.0/me/drive/{rootFolder}:/{path}:/content", content);
+                var response = await PutFileContentAsync(httpClient, url, stream);
                 if (response.StatusCode == System.Net.HttpStatusCode.Unauthorized && await ConnectAsync())
                 {
-                    response = await httpClient.PutAsync($"https://graph.microsoft.com/v1.0/me/drive/{rootFolder}:/{path}:/content", content);
+                    response = await PutFileContentAsync(httpClient, url, stream);
                 }
+
+                if (!response.IsSuccessStatusCode)
+                {
+                    Common.Logger.Log.Error($"OneDrive: saving {path} failed: {(int)response.StatusCode} {response.ReasonPhrase}");
+                }
+                return response.IsSuccessStatusCode;
             }
-            catch (Exception)
+            catch (Exception e)
             {
+                Common.Logger.Log.Error($"OneDrive: saving {path} failed: {e.Message}");
                 return false;
             }
         }
+    }
 
-        return true;
+    // Helper to upload the content of a stream with the current access token.
+    // The stream is rewound for each request, as a stream already sent once would upload empty content.
+    private async Task<HttpResponseMessage> PutFileContentAsync(System.Net.Http.HttpClient httpClient, string url, Stream stream)
+    {
+        httpClient.DefaultRequestHeaders.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", session!.AccessToken);
+        stream.Position = 0;
+
+        // Not disposed, as disposing StreamContent would dispose the stream, which the caller owns
+        var content = new StreamContent(stream);
+        return await httpClient.PutAsync(url, content);
     }
 
     /// <summary>

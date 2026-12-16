@@ -80,6 +80,12 @@ public partial class ConsoleViewModel : PageViewModel
         {
             ProcessClearCommand(tokens);
         }
+#if DEBUG
+        else if (tokens[0].Equals("Simulate", StringComparison.OrdinalIgnoreCase))
+        {
+            ProcessSimulateCommand(tokens);
+        }
+#endif
         // otherwise delegate to the command processor
         else if (CommandProcessor != null)
         {
@@ -181,6 +187,27 @@ public partial class ConsoleViewModel : PageViewModel
             Logger.Log.CommandError("Clear");
         }
     }
+
+#if DEBUG
+    /// <summary>
+    ///  Debug builds only: simulate failure conditions for testing
+    ///  "simulate onedrive offline|online": make all OneDrive operations fail, or work again
+    /// </summary>
+    public void ProcessSimulateCommand(string[] tokens)
+    {
+        Logger.Log.CommandEcho("Simulate");
+        if (tokens.Length == 3 && tokens[1].Equals("onedrive", StringComparison.OrdinalIgnoreCase) &&
+            (tokens[2].Equals("offline", StringComparison.OrdinalIgnoreCase) || tokens[2].Equals("online", StringComparison.OrdinalIgnoreCase)))
+        {
+            OneDrive.SimulateUnreachable = tokens[2].Equals("offline", StringComparison.OrdinalIgnoreCase);
+        }
+        else
+        {
+            Logger.Log.CommandError("Simulate onedrive offline|online");
+        }
+        Logger.Log.CommandOutput($"OneDrive: {(OneDrive.SimulateUnreachable ? "simulating unreachable" : "normal")}");
+    }
+#endif
 
     /// <summary>
     ///  Private, only called by ConsoleEventListener. Write an event to the log

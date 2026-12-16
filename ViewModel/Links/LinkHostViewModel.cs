@@ -248,128 +248,117 @@ public abstract class LinkHostViewModel : ItemViewModel, IAllLinkDatabaseObserve
     {
         if (IsActive)
         {
-            if (!UseGroupedLinkList)
-            {
-                ScheduleBuildLinkLists(cancelPendingJob);
-            }
-            else
-            {
-                ScheduleBuildGroupedLinkList(cancelPendingJob);
-            }
+            ScheduleRebuildLinks(cancelPendingJob);
         }
     }
 
-    // Helper to generate the list of LinkViewModels in this device database.
-    // Links are build asynchronously and the results are stored in ControllerLinks and ResponderLinks.
-    // Jobs can be delayed by 250ms and cancelled when scheduling a new job.
-    // This reduces uncessary work when switching between device rapidely.
-    private void ScheduleBuildLinkLists(bool cancelPendingJob)
+    // Schedule rebuilding the link lists of this device.
+    // With cancelPendingJob, the rebuild is delayed by 250ms, and replaces any rebuild pending for any device.
+    // This reduces unnecessary work when switching between devices rapidly.
+    private void ScheduleRebuildLinks(bool cancelPendingJob)
     {
-        // If asked to cancel a pending job and we have a previous job pending
-        // for the same type of links, attempt to cancel it
+        buildLinksAction ??= new DelayedAction(() => UseGroupedLinkList ? BuildGroupedLinkListAsync() : BuildLinkListsAsync());
+
         if (cancelPendingJob)
         {
-            if (linkJob != null)
+            if (lastScheduledBuildLinksAction != buildLinksAction)
             {
-                UIScheduler.Instance.CancelJob(linkJob);
-                linkJob = null;
+                lastScheduledBuildLinksAction?.Cancel();
             }
+            buildLinksAction.Reschedule(TimeSpan.FromMilliseconds(250));
+        }
+        else
+        {
+            // Don't rebuild the links if a rebuild is already pending
+            buildLinksAction.Schedule(TimeSpan.Zero);
         }
 
-        // Don't rebuild the links if a rebuild is already pending
-        if (!UIScheduler.Instance.IsPending(linkJob))
+        lastScheduledBuildLinksAction = buildLinksAction;
+    }
+
+    // Delayed rebuild of the link lists of this device
+    private DelayedAction? buildLinksAction;
+
+    // Last scheduled rebuild for any device, to cancel it when rapidly switching between devices
+    private static DelayedAction? lastScheduledBuildLinksAction;
+
+    // Number of the latest rebuild of this device's link lists. A rebuild can start while the previous one is
+    // still building lists in the background: only the latest one applies its results.
+    private int buildLinksGeneration;
+
+    // Build the list of LinkViewModels in this device database.
+    // Links are built in the background and the results are stored in ControllerLinks and ResponderLinks.
+    private async Task BuildLinkListsAsync()
+    {
+        var generation = ++buildLinksGeneration;
+
+        // Capture and restore selection to prevent GridView from clearing it when ItemsSource changes
+        var selectedLink = _selectedLink;
+
+        var controllerLinks = await Task.Run(() => { return BuildLinkList(forControllers: true); });
+        var responderLinks = await Task.Run(() => { return BuildLinkList(forControllers: false); });
+        if (generation != buildLinksGeneration)
+            return;
+
+        ControllerLinks = controllerLinks;
+        ResponderLinks = responderLinks;
+
+        // Propagate the selected link to the new list if there was one
+        if (selectedLink != null)
         {
-            linkJob = UIScheduler.Instance.AddAsyncJob("Rebuilding Controller Link Lists",
-                async () =>
-                {
-                    // Capture and restore selection to prevent GridView from clearing it when ItemsSource changes
-                    var selectedLink = _selectedLink;
-
-                    ControllerLinks = await Task.Run(() => { return BuildLinkList(forControllers: true); });
-                    ResponderLinks = await Task.Run(() => { return BuildLinkList(forControllers: false); });
-                    linkJob = null;
-
-                    // Propagate the selected link to the new list if there was one
-                    if (selectedLink != null)
-                    {
-                        if (selectedLink.IsController)
-                            SelectedControllerLink = ControllerLinks.GetLinkViewModel(selectedLink.AllLinkRecord);
-                        else
-                            SelectedResponderLink = ResponderLinks.GetLinkViewModel(selectedLink.AllLinkRecord);
-                    }
-
-                    return true;
-                },
-                completionCallback: null, group: null,
-                delay: cancelPendingJob ? TimeSpan.FromMilliseconds(250) : TimeSpan.Zero);
+            if (selectedLink.IsController)
+                SelectedControllerLink = ControllerLinks.GetLinkViewModel(selectedLink.AllLinkRecord);
+            else
+                SelectedResponderLink = ResponderLinks.GetLinkViewModel(selectedLink.AllLinkRecord);
         }
     }
 
-    // Helper to generate the list of all LinkViewModel's (controllers or responders) in this device database.
+    // Build the list of all LinkViewModel's (controllers or responders) in this device database.
     // This returns a CollectionViewSource that can be used to group the links by type (controller or responder)
     // This is currently only used by the HubHostViewModel.
-    // Links are build asynchronously and the results are stored in Links
-    private void ScheduleBuildGroupedLinkList(bool cancelPendingJob)
+    // Links are built in the background and the results are stored in Links
+    private async Task BuildGroupedLinkListAsync()
     {
-        if (cancelPendingJob)
+        var generation = ++buildLinksGeneration;
+
+        // Capture and restore selection to prevent GridView from clearing it when ItemsSource changes
+        var selectedLink = _selectedLink;
+
+        var groupedLinks = await Task.Run(() =>
         {
-            if (linkJob != null)
+            var query = from link in BuildLinkList()
+                        group link by link.IsController into g
+                        orderby g.Key ascending
+                        select new LinkGroup(this, links: g, isController: g.Key);
+
+            var gl = new ObservableCollection<LinkGroup>(query);
+            // Ensure that both group headers are shown
+            if (gl.Count == 0)
             {
-                UIScheduler.Instance.CancelJob(linkJob);
-                linkJob = null;
+                gl.Add(new LinkGroup(this, isController: false));
+                gl.Add(new LinkGroup(this, isController: true));
             }
-        }
+            else if (gl.Count == 1)
+            {
+                if (gl[0].IsController)
+                    gl.Insert(0, new LinkGroup(this, isController: false));
+                else
+                    gl.Add(new LinkGroup(this, isController: true));
+            }
+            return gl;
+        });
+        if (generation != buildLinksGeneration)
+            return;
 
-        // Don't rebuild the links if a rebuild is already pending
-        if (!UIScheduler.Instance.IsPending(linkJob))
+        Links = new CollectionViewSource { Source = groupedLinks, IsSourceGrouped = true };
+
+        // Propagate the selected link to the new list if there was one
+        if (selectedLink != null)
         {
-            linkJob = UIScheduler.Instance.AddAsyncJob("Rebuilding Link Lists",
-                async () =>
-                {
-                    // Capture and restore selection to prevent GridView from clearing it when ItemsSource changes
-                    var selectedLink = _selectedLink;
-
-                    var groupedLinks = await Task.Run(() =>
-                    {
-                        var query = from link in BuildLinkList()
-                                    group link by link.IsController into g
-                                    orderby g.Key ascending
-                                    select new LinkGroup(this, links: g, isController: g.Key);
-
-                        var gl = new ObservableCollection<LinkGroup>(query);
-                        // Ensure that both group headers are shown
-                        if (gl.Count == 0)
-                        {
-                            gl.Add(new LinkGroup(this, isController: false));
-                            gl.Add(new LinkGroup(this, isController: true));
-                        }
-                        else if (gl.Count == 1)
-                        {
-                            if (gl[0].IsController)
-                                gl.Insert(0, new LinkGroup(this, isController: false));
-                            else
-                                gl.Add(new LinkGroup(this, isController: true));
-                        }
-                        return gl;
-                    });
-
-                    Links = new CollectionViewSource { Source = groupedLinks, IsSourceGrouped = true };
-                    linkJob = null;
-
-                    // Propagate the selected link to the new list if there was one
-                    if (selectedLink != null)
-                    {
-                        var linkListViewModel = GetLinkListViewModel(selectedLink.AllLinkRecord);
-                        SelectedLink = linkListViewModel.GetLinkViewModel(selectedLink.AllLinkRecord);
-                    }
-                    return true;
-                },
-                completionCallback: null, group: null,
-                delay: cancelPendingJob ? TimeSpan.FromMilliseconds(250) : TimeSpan.Zero);
+            var linkListViewModel = GetLinkListViewModel(selectedLink.AllLinkRecord);
+            SelectedLink = linkListViewModel.GetLinkViewModel(selectedLink.AllLinkRecord);
         }
     }
-
-    private static object? linkJob;
 
     // Helper to build the list of LinkViewModels
     // Depending on forController, this can build the list of controllers, responders,
