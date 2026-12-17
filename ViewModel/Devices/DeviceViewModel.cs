@@ -130,6 +130,7 @@ public class DeviceViewModel : LinkHostViewModel, IDeviceObserver, IRoomsObserve
             {
                 deviceViewModels.Remove(device.Id);
                 device.RemoveObserver(deviceViewModel);
+                deviceViewModel.StopObservingDatabase();
                 deviceViewModel = Create(deviceViewModelType, device);
             }
         }
