@@ -32,7 +32,7 @@
                 <RowDefinition Height="*"/>
             </Grid.RowDefinitions>
             <local:DeviceHeaderView/>
-            <ScrollViewer Grid.Row="1" HorizontalAlignment="Stretch">
+            <ScrollViewer x:Name="DevicePageScrollViewer" Grid.Row="1" HorizontalAlignment="Stretch">
                 <StackPanel>
                     <local:DeviceStatusView Content="{x:Bind}"/>
                     <Border BorderBrush="{ThemeResource MenuFlyoutSeparatorThemeBrush}" BorderThickness="0,1,0,0">

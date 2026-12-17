@@ -159,6 +159,8 @@ public abstract class LinkHostViewModel : ItemViewModel, IAllLinkDatabaseObserve
 
     void IAllLinkDatabaseObserver.AllLinkDatabaseCleared(Insteon.Model.Device? device)
     {
+        if (MarkLinksOutOfDateIfInactive()) return;
+
         // Clear the lists
         controllerLinks.Clear();
         responderLinks.Clear();
@@ -169,6 +171,7 @@ public abstract class LinkHostViewModel : ItemViewModel, IAllLinkDatabaseObserve
     void IAllLinkDatabaseObserver.AllLinkRecordAdded(Device? device, AllLinkRecord record)
     {
         if (device == null) return;
+        if (MarkLinksOutOfDateIfInactive()) return;
         var linkListViewModel = GetLinkListViewModel(record);
         // TODO: if we use a single grouped list, the new link should be inserted
         // at the end of the controller group or the responder group depending on its type.
@@ -179,6 +182,7 @@ public abstract class LinkHostViewModel : ItemViewModel, IAllLinkDatabaseObserve
     void IAllLinkDatabaseObserver.AllLinkRecordRemoved(Device? device, AllLinkRecord record)
     {
         if (device == null) return;
+        if (MarkLinksOutOfDateIfInactive()) return;
         RemoveRecordFromList(record);
         RecordListChanged();
     }
@@ -195,6 +199,7 @@ public abstract class LinkHostViewModel : ItemViewModel, IAllLinkDatabaseObserve
     void IAllLinkDatabaseObserver.AllLinkRecordReplaced(Device? device, AllLinkRecord recordToReplace, AllLinkRecord newRecord)
     {
         if (device == null) return;
+        if (MarkLinksOutOfDateIfInactive()) return;
 
         if (newRecord.SyncStatus == SyncStatus.Synced && !newRecord.IsInUse)
         {
@@ -224,6 +229,46 @@ public abstract class LinkHostViewModel : ItemViewModel, IAllLinkDatabaseObserve
     {
     }
 
+    // When the database changes while this view model is inactive, don't update the link lists, which are not shown,
+    // but remember to rebuild them on next activation. Derived classes are still notified of the change.
+    // Returns true if inactive, i.e., the change was handled.
+    private bool MarkLinksOutOfDateIfInactive()
+    {
+        if (IsActive)
+            return false;
+
+        areLinksOutOfDate = true;
+        RecordListChanged();
+        return true;
+    }
+
+    // Whether the link lists might not reflect the device database anymore, and need rebuilding when active.
+    // Initially true, as the lists have not been built yet.
+    private bool areLinksOutOfDate = true;
+
+    // Observe the current database of the device, from the first activation on, including while inactive afterwards,
+    // to know whether the link lists are out of date. Also follows the device if its database is replaced.
+    private void ObserveDeviceDatabase()
+    {
+        if (observedDatabase != Device.AllLinkDatabase)
+        {
+            observedDatabase?.RemoveObserver(this);
+            observedDatabase = Device.AllLinkDatabase.AddObserver(this);
+            areLinksOutOfDate = true;
+        }
+    }
+    private AllLinkDatabase? observedDatabase;
+
+    /// <summary>
+    /// Stop observing the device database, e.g., when this view model is discarded
+    /// </summary>
+    internal void StopObservingDatabase()
+    {
+        observedDatabase?.RemoveObserver(this);
+        observedDatabase = null;
+        areLinksOutOfDate = true;
+    }
+
     // Helper to get the correct LinkListViewModel for a given AllLinkRecord
     LinkListViewModel GetLinkListViewModel(AllLinkRecord record)
     {
@@ -239,16 +284,26 @@ public abstract class LinkHostViewModel : ItemViewModel, IAllLinkDatabaseObserve
 
     /// <summary>
     /// If active, schedule rebuilding LinkViewModel(s) as needed.
-    /// If not active but force is true, we'll rebuild next time we are activated (see ActiveStateChange).
+    /// If not active, we'll rebuild next time we are activated (see ActiveStateChanged).
     /// This can optionally delay jobs by 250ms and cancel any pending job before scheduling a new run.
     /// This helps keep performance up when the user is rapidely switching between devices or channels.
     /// </summary>
     /// <param name="cancelPendingJob">See above</param>
     internal void ScheduleRebuildLinksIfActive(bool cancelPendingJob = false)
     {
+        // Follow the device database if it was replaced
+        if (observedDatabase != null)
+        {
+            ObserveDeviceDatabase();
+        }
+
         if (IsActive)
         {
             ScheduleRebuildLinks(cancelPendingJob);
+        }
+        else
+        {
+            areLinksOutOfDate = true;
         }
     }
 
@@ -292,6 +347,9 @@ public abstract class LinkHostViewModel : ItemViewModel, IAllLinkDatabaseObserve
     {
         var generation = ++buildLinksGeneration;
 
+        // Cleared when starting to build from the database, so that changes made while building mark the lists out of date again
+        areLinksOutOfDate = false;
+
         // Capture and restore selection to prevent GridView from clearing it when ItemsSource changes
         var selectedLink = _selectedLink;
 
@@ -320,6 +378,9 @@ public abstract class LinkHostViewModel : ItemViewModel, IAllLinkDatabaseObserve
     private async Task BuildGroupedLinkListAsync()
     {
         var generation = ++buildLinksGeneration;
+
+        // See BuildLinkListsAsync
+        areLinksOutOfDate = false;
 
         // Capture and restore selection to prevent GridView from clearing it when ItemsSource changes
         var selectedLink = _selectedLink;
@@ -455,12 +516,23 @@ public abstract class LinkHostViewModel : ItemViewModel, IAllLinkDatabaseObserve
 
         if (IsActive)
         {
-            ScheduleRebuildLinksIfActive(cancelPendingJob: true);
-            Device.AllLinkDatabase.AddObserver(this);
+            ObserveDeviceDatabase();
+
+            // Only rebuild the link lists if they don't reflect the database anymore.
+            // An unnecessary rebuild makes them flicker and can lose the scroll position of the page.
+            if (areLinksOutOfDate)
+            {
+                ScheduleRebuildLinksIfActive(cancelPendingJob: true);
+            }
         }
         else
         {
-            Device.AllLinkDatabase.RemoveObserver(this);
+            // A rebuild that has not started yet is not needed while inactive, do it on next activation instead
+            if (buildLinksAction?.IsScheduled == true)
+            {
+                buildLinksAction.Cancel();
+                areLinksOutOfDate = true;
+            }
         }
     }
 
